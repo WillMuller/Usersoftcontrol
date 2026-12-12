@@ -156,3 +156,79 @@ test('filtra pessoas por busca e por status', async () => {
   assert.strictEqual(suspensos.length, 1);
   assert.strictEqual(suspensos[0].name, 'Ana Souza');
 });
+
+// ---------- Acesso temporário com expiração ----------
+
+function dataRelativa(dias) {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+}
+
+test('acesso temporário com data futura fica liberado e aparece como vencendo', async () => {
+  const { status, data } = await post('/api/people', {
+    name: 'Estagiária Temporária',
+    email: 'estagiaria@empresa.com',
+    roleId: 4,
+    accessExpiresAt: dataRelativa(3),
+  });
+  assert.strictEqual(status, 201);
+  assert.strictEqual(data.accessStatus, 'liberado');
+  assert.strictEqual(data.accessExpiresAt, dataRelativa(3));
+
+  const summary = await (await fetch(`${BASE}/api/summary`)).json();
+  assert.strictEqual(summary.expiringSoonCount, 1);
+  assert.strictEqual(summary.expiringSoon[0].name, 'Estagiária Temporária');
+});
+
+test('acesso temporário vencido é suspenso sozinho e registrado no log', async () => {
+  const { status, data } = await post('/api/people', {
+    name: 'Prestador Antigo',
+    email: 'prestador@empresa.com',
+    roleId: 3,
+    accessExpiresAt: dataRelativa(-1), // venceu ontem
+  });
+  assert.strictEqual(status, 201);
+  assert.strictEqual(data.accessStatus, 'suspenso');
+
+  const events = await (await fetch(`${BASE}/api/events?type=expirado`)).json();
+  assert.strictEqual(events.length, 1);
+  assert.strictEqual(events[0].personName, 'Prestador Antigo');
+});
+
+test('renovar o prazo libera o acesso temporário de novo', async () => {
+  const people = await (await fetch(`${BASE}/api/people?search=prestador`)).json();
+  const { status, data } = await post(`/api/people/${people[0].id}/access`, {
+    status: 'liberado',
+    accessExpiresAt: dataRelativa(30),
+  });
+  assert.strictEqual(status, 200);
+  assert.strictEqual(data.accessStatus, 'liberado');
+  assert.strictEqual(data.accessExpiresAt, dataRelativa(30));
+
+  // Tirar o prazo deixa o acesso permanente
+  const permanente = await post(`/api/people/${people[0].id}/access`, {
+    status: 'liberado',
+    accessExpiresAt: null,
+  });
+  assert.strictEqual(permanente.data.accessExpiresAt, null);
+  assert.strictEqual(permanente.data.accessStatus, 'liberado');
+});
+
+test('rejeita data de expiração inválida', async () => {
+  const invalida = await post('/api/people', {
+    name: 'Data Errada',
+    email: 'data@empresa.com',
+    roleId: 4,
+    accessExpiresAt: '31/12/2026',
+  });
+  assert.strictEqual(invalida.status, 400);
+
+  const inexistente = await post('/api/people', {
+    name: 'Data Errada',
+    email: 'data@empresa.com',
+    roleId: 4,
+    accessExpiresAt: '2026-02-30',
+  });
+  assert.strictEqual(inexistente.status, 400);
+});

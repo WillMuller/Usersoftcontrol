@@ -100,6 +100,59 @@ function saveData(data) {
   fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2));
 }
 
+// ---------- Acesso temporário (expiração) ----------
+
+// Data de hoje no formato AAAA-MM-DD (UTC, mesmo padrão dos registros).
+function todayString() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+// Aceita vazio/null (acesso sem prazo) ou uma data válida AAAA-MM-DD.
+function isValidExpiry(value) {
+  if (value === undefined || value === null || value === '') return true;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T12:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function normalizeExpiry(value) {
+  return value ? value : null;
+}
+
+function formatDateBR(isoDate) {
+  const [year, month, day] = isoDate.split('-');
+  return `${day}/${month}/${year}`;
+}
+
+// Suspende automaticamente quem tinha acesso temporário já vencido
+// (vale até o fim do dia da data escolhida) e registra no log.
+// Retorna true se algo mudou.
+function expireTemporaryAccess(data) {
+  const today = todayString();
+  let changed = false;
+  for (const person of data.people) {
+    if (person.accessStatus === 'liberado' && person.accessExpiresAt && person.accessExpiresAt < today) {
+      person.accessStatus = 'suspenso';
+      logEvent(
+        data,
+        'expirado',
+        person.id,
+        person.name,
+        `Acesso temporário de ${person.name} expirou em ${formatDateBR(person.accessExpiresAt)} e foi suspenso automaticamente.`,
+      );
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+// Carrega os dados já aplicando as expirações vencidas (e salvando, se mudou).
+function loadDataWithExpirations() {
+  const data = loadData();
+  if (expireTemporaryAccess(data)) saveData(data);
+  return data;
+}
+
 function logEvent(data, type, personId, personName, detail) {
   const event = {
     id: data.nextEventId++,
@@ -131,6 +184,9 @@ function validatePerson(body, data, ignoreId) {
   }
   if (body.accessStatus && !ACCESS_STATUSES.includes(body.accessStatus)) {
     return 'Status de acesso inválido.';
+  }
+  if (!isValidExpiry(body.accessExpiresAt)) {
+    return 'A data de expiração do acesso precisa ser uma data válida (AAAA-MM-DD) ou ficar vazia.';
   }
   return null;
 }
@@ -175,19 +231,36 @@ function buildSummary(data) {
     const dept = person.department && person.department.trim() ? person.department.trim() : 'Sem departamento';
     byDepartment[dept] = (byDepartment[dept] || 0) + 1;
   }
+  // Acessos temporários vencendo nos próximos 7 dias (incluindo hoje)
+  const today = todayString();
+  const limit = new Date(`${today}T12:00:00Z`);
+  limit.setUTCDate(limit.getUTCDate() + 7);
+  const limitString = limit.toISOString().slice(0, 10);
+  const expiringSoon = data.people
+    .filter(
+      (p) =>
+        p.accessStatus === 'liberado' &&
+        p.accessExpiresAt &&
+        p.accessExpiresAt >= today &&
+        p.accessExpiresAt <= limitString,
+    )
+    .map((p) => ({ id: p.id, name: p.name, accessExpiresAt: p.accessExpiresAt }))
+    .sort((a, b) => a.accessExpiresAt.localeCompare(b.accessExpiresAt));
   return {
     totalPeople: data.people.length,
     byStatus,
     byDepartment,
     totalRoles: data.roles.length,
     recentEvents: data.events.slice(0, 5),
+    expiringSoon,
+    expiringSoonCount: expiringSoon.length,
   };
 }
 
 // ---------- Rotas: estado e resumo ----------
 
 app.get('/api/state', (req, res) => {
-  const data = loadData();
+  const data = loadDataWithExpirations();
   res.json({
     people: data.people.map((p) => withRoleName(data, p)),
     roles: data.roles.map((r) => ({
@@ -200,13 +273,13 @@ app.get('/api/state', (req, res) => {
 });
 
 app.get('/api/summary', (req, res) => {
-  res.json(buildSummary(loadData()));
+  res.json(buildSummary(loadDataWithExpirations()));
 });
 
 // ---------- Rotas: pessoas ----------
 
 app.get('/api/people', (req, res) => {
-  const data = loadData();
+  const data = loadDataWithExpirations();
   let people = data.people.map((p) => withRoleName(data, p));
   const { search, roleId, accessStatus, department } = req.query;
   if (search) {
@@ -225,7 +298,7 @@ app.get('/api/people', (req, res) => {
 });
 
 app.post('/api/people', (req, res) => {
-  const data = loadData();
+  const data = loadDataWithExpirations();
   const error = validatePerson(req.body, data);
   if (error) return res.status(400).json({ error });
   const person = {
@@ -237,16 +310,18 @@ app.post('/api/people', (req, res) => {
     department: typeof req.body.department === 'string' ? req.body.department.trim() : '',
     position: typeof req.body.position === 'string' ? req.body.position.trim() : '',
     accessStatus: req.body.accessStatus || 'liberado',
+    accessExpiresAt: normalizeExpiry(req.body.accessExpiresAt),
     createdAt: new Date().toISOString(),
   };
   data.people.push(person);
   logEvent(data, 'cadastro', person.id, person.name, `Pessoa cadastrada com o papel ${withRoleName(data, person).roleName}.`);
+  expireTemporaryAccess(data); // data já vencida já nasce suspensa, com registro
   saveData(data);
   res.status(201).json(withRoleName(data, person));
 });
 
 app.put('/api/people/:id', (req, res) => {
-  const data = loadData();
+  const data = loadDataWithExpirations();
   const person = data.people.find((p) => p.id === Number(req.params.id));
   if (!person) return res.status(404).json({ error: 'Pessoa não encontrada.' });
   const error = validatePerson(req.body, data, person.id);
@@ -259,6 +334,10 @@ app.put('/api/people/:id', (req, res) => {
   person.department = typeof req.body.department === 'string' ? req.body.department.trim() : '';
   person.position = typeof req.body.position === 'string' ? req.body.position.trim() : '';
   if (req.body.accessStatus) person.accessStatus = req.body.accessStatus;
+  if (req.body.accessExpiresAt !== undefined) {
+    person.accessExpiresAt = normalizeExpiry(req.body.accessExpiresAt);
+  }
+  expireTemporaryAccess(data);
   if (oldRoleId !== person.roleId) {
     logEvent(data, 'troca_papel', person.id, person.name, `Papel alterado para ${withRoleName(data, person).roleName}.`);
   }
@@ -267,7 +346,7 @@ app.put('/api/people/:id', (req, res) => {
 });
 
 app.delete('/api/people/:id', (req, res) => {
-  const data = loadData();
+  const data = loadDataWithExpirations();
   const index = data.people.findIndex((p) => p.id === Number(req.params.id));
   if (index === -1) return res.status(404).json({ error: 'Pessoa não encontrada.' });
   const [removed] = data.people.splice(index, 1);
@@ -277,18 +356,34 @@ app.delete('/api/people/:id', (req, res) => {
 });
 
 app.post('/api/people/:id/access', (req, res) => {
-  const data = loadData();
+  const data = loadDataWithExpirations();
   const person = data.people.find((p) => p.id === Number(req.params.id));
   if (!person) return res.status(404).json({ error: 'Pessoa não encontrada.' });
   const status = req.body && req.body.status;
   if (!ACCESS_STATUSES.includes(status)) {
     return res.status(400).json({ error: 'Status de acesso inválido. Use liberado, suspenso ou removido.' });
   }
-  if (person.accessStatus === status) {
+  // Renovar/definir o prazo do acesso temporário junto com a liberação:
+  // { status: 'liberado', accessExpiresAt: 'AAAA-MM-DD' } ou null para sem prazo.
+  const hasExpiry = req.body && req.body.accessExpiresAt !== undefined;
+  if (hasExpiry && !isValidExpiry(req.body.accessExpiresAt)) {
+    return res.status(400).json({ error: 'A data de expiração do acesso precisa ser uma data válida (AAAA-MM-DD) ou ficar vazia.' });
+  }
+  if (person.accessStatus === status && !hasExpiry) {
     return res.json(withRoleName(data, person));
   }
   person.accessStatus = status;
-  logEvent(data, status, person.id, person.name, `Acesso ${status} para ${person.name}.`);
+  if (hasExpiry) person.accessExpiresAt = normalizeExpiry(req.body.accessExpiresAt);
+  logEvent(
+    data,
+    status,
+    person.id,
+    person.name,
+    person.accessExpiresAt && status === 'liberado'
+      ? `Acesso liberado para ${person.name} até ${formatDateBR(person.accessExpiresAt)} (temporário).`
+      : `Acesso ${status} para ${person.name}.`,
+  );
+  expireTemporaryAccess(data);
   saveData(data);
   res.json(withRoleName(data, person));
 });
@@ -296,7 +391,7 @@ app.post('/api/people/:id/access', (req, res) => {
 // ---------- Rotas: papéis ----------
 
 app.get('/api/roles', (req, res) => {
-  const data = loadData();
+  const data = loadDataWithExpirations();
   res.json(
     data.roles.map((r) => ({
       ...r,
@@ -306,7 +401,7 @@ app.get('/api/roles', (req, res) => {
 });
 
 app.post('/api/roles', (req, res) => {
-  const data = loadData();
+  const data = loadDataWithExpirations();
   const error = validateRole(req.body, data);
   if (error) return res.status(400).json({ error });
   const role = {
@@ -322,7 +417,7 @@ app.post('/api/roles', (req, res) => {
 });
 
 app.put('/api/roles/:id', (req, res) => {
-  const data = loadData();
+  const data = loadDataWithExpirations();
   const role = data.roles.find((r) => r.id === Number(req.params.id));
   if (!role) return res.status(404).json({ error: 'Papel não encontrado.' });
   const error = validateRole(req.body, data, role.id);
@@ -335,7 +430,7 @@ app.put('/api/roles/:id', (req, res) => {
 });
 
 app.delete('/api/roles/:id', (req, res) => {
-  const data = loadData();
+  const data = loadDataWithExpirations();
   const index = data.roles.findIndex((r) => r.id === Number(req.params.id));
   if (index === -1) return res.status(404).json({ error: 'Papel não encontrado.' });
   if (data.roles[index].is_system) {
@@ -352,7 +447,7 @@ app.delete('/api/roles/:id', (req, res) => {
 // ---------- Rotas: registro de acessos ----------
 
 app.get('/api/events', (req, res) => {
-  const data = loadData();
+  const data = loadDataWithExpirations();
   let events = data.events;
   if (req.query.type) events = events.filter((e) => e.type === req.query.type);
   if (req.query.personId) events = events.filter((e) => e.personId === Number(req.query.personId));
