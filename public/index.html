@@ -28,6 +28,8 @@
       <div class="cartao amarelo"><span class="numero" id="total-suspensos">0</span><span class="rotulo">Acessos suspensos</span></div>
       <div class="cartao vermelho"><span class="numero" id="total-removidos">0</span><span class="rotulo">Acessos removidos</span></div>
     </div>
+    <h2>⏳ Acessos temporários vencendo em até 7 dias</h2>
+    <ul id="lista-vencendo" class="lista"></ul>
     <h2>Por departamento</h2>
     <ul id="lista-departamentos" class="lista"></ul>
     <h2>Atividade recente</h2>
@@ -55,6 +57,9 @@
       <input id="pessoa-cargo" placeholder="Cargo (opcional)">
       <input id="pessoa-departamento" placeholder="Departamento (opcional)">
       <select id="pessoa-papel" required></select>
+      <label class="campo-data">Acesso temporário até (opcional — depois dessa data o acesso é suspenso sozinho)
+        <input id="pessoa-expira" type="date">
+      </label>
       <div class="botoes">
         <button type="submit">Salvar pessoa</button>
         <button type="button" id="cancelar-edicao" class="secundario escondido">Cancelar edição</button>
@@ -90,7 +95,7 @@
   <!-- Acessos -->
   <section id="aba-acessos" class="painel escondido">
     <h2>Registro de acessos</h2>
-    <p class="descricao">Tudo é registrado automaticamente: cadastros, liberações, suspensões, remoções e trocas de papel.</p>
+    <p class="descricao">Tudo é registrado automaticamente: cadastros, liberações, suspensões, remoções, trocas de papel e expirações de acesso temporário.</p>
     <ul id="lista-eventos" class="lista"></ul>
     <p id="sem-eventos" class="vazio">Nenhum evento registrado ainda.</p>
   </section>

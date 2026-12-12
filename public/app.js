@@ -31,6 +31,20 @@ async function api(caminho, opcoes) {
   return dados;
 }
 
+function formatarDataCurta(isoDate) {
+  if (!isoDate) return '';
+  const [ano, mes, dia] = isoDate.split('-');
+  return `${dia}/${mes}/${ano}`;
+}
+
+// Texto do prazo do acesso temporário para tabela e detalhe.
+function textoExpiracao(p) {
+  if (!p.accessExpiresAt) return '';
+  const hoje = new Date().toISOString().slice(0, 10);
+  if (p.accessExpiresAt < hoje) return `temporário expirado em ${formatarDataCurta(p.accessExpiresAt)}`;
+  return `temporário até ${formatarDataCurta(p.accessExpiresAt)}`;
+}
+
 function formatarData(iso) {
   return new Date(iso).toLocaleString('pt-BR', {
     day: '2-digit',
@@ -68,6 +82,16 @@ function desenharVisao() {
   $('total-liberados').textContent = s.byStatus.liberado || 0;
   $('total-suspensos').textContent = s.byStatus.suspenso || 0;
   $('total-removidos').textContent = s.byStatus.removido || 0;
+
+  const vencendo = s.expiringSoon || [];
+  $('lista-vencendo').innerHTML = vencendo.length
+    ? vencendo
+        .map(
+          (p) =>
+            `<li>⏳ <strong>${p.name}</strong> — acesso temporário vence em ${formatarDataCurta(p.accessExpiresAt)}<small>Depois dessa data o acesso é suspenso automaticamente.</small></li>`,
+        )
+        .join('')
+    : '<li>Nenhum acesso temporário vencendo nos próximos 7 dias.</li>';
 
   const deps = Object.entries(s.byDepartment).sort((a, b) => b[1] - a[1]);
   $('lista-departamentos').innerHTML = deps.length
@@ -113,7 +137,7 @@ function desenharPessoas() {
         <td>${p.email}</td>
         <td>${p.roleName || '—'}</td>
         <td>${p.department || '—'}</td>
-        <td><span class="etiqueta ${p.accessStatus}">${p.accessStatus}</span></td>
+        <td><span class="etiqueta ${p.accessStatus}">${p.accessStatus}</span>${p.accessExpiresAt ? `<small class="prazo">${textoExpiracao(p)}</small>` : ''}</td>
         <td><button type="button" data-editar="${p.id}">Editar</button></td>
       </tr>`,
     )
@@ -134,7 +158,7 @@ function desenharDetalhe() {
     <h3>${p.name}</h3>
     <p>${p.email}${p.phone ? ' · ' + p.phone : ''}</p>
     <p>${p.position || 'Sem cargo'} · ${p.department || 'Sem departamento'} · Papel: ${p.roleName || '—'}</p>
-    <p>Acesso atual: <span class="etiqueta ${p.accessStatus}">${p.accessStatus}</span></p>
+    <p>Acesso atual: <span class="etiqueta ${p.accessStatus}">${p.accessStatus}</span>${p.accessExpiresAt ? ' · ' + textoExpiracao(p) : ' · sem prazo (permanente)'}</p>
     <div class="botoes">
       <button type="button" data-acesso="liberado">Liberar acesso</button>
       <button type="button" class="aviso" data-acesso="suspenso">Suspender acesso</button>
@@ -191,6 +215,7 @@ function iniciarEdicaoPessoa(id) {
   $('pessoa-cargo').value = p.position || '';
   $('pessoa-departamento').value = p.department || '';
   $('pessoa-papel').value = p.roleId;
+  $('pessoa-expira').value = p.accessExpiresAt || '';
   $('cancelar-edicao').classList.remove('escondido');
   $('form-pessoa').scrollIntoView({ behavior: 'smooth' });
 }
@@ -212,6 +237,7 @@ $('form-pessoa').addEventListener('submit', async (evento) => {
     position: $('pessoa-cargo').value,
     department: $('pessoa-departamento').value,
     roleId: Number($('pessoa-papel').value),
+    accessExpiresAt: $('pessoa-expira').value || null,
   };
   try {
     if (pessoaEditando) {

@@ -176,6 +176,9 @@ button.aviso { background: var(--amarelo); color: #3a2a00; }
   white-space: nowrap;
 }
 
+.campo-data { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: var(--texto-fraco); }
+.prazo { display: block; color: var(--amarelo); margin-top: 4px; font-size: 0.78rem; }
+
 .etiqueta.liberado { background: rgba(52, 211, 153, 0.18); color: var(--verde); }
 .etiqueta.suspenso { background: rgba(251, 191, 36, 0.18); color: var(--amarelo); }
 .etiqueta.removido { background: rgba(248, 113, 113, 0.18); color: var(--vermelho); }
