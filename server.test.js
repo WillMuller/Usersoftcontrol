@@ -232,3 +232,9 @@ test('rejeita data de expiração inválida', async () => {
   });
   assert.strictEqual(inexistente.status, 400);
 });
+
+test('health check responde ok sem expor dados de pessoas', async () => {
+  const res = await fetch(`${BASE}/api/health`);
+  assert.strictEqual(res.status, 200);
+  assert.deepStrictEqual(await res.json(), { status: 'ok', service: 'usersoft-control' });
+});

@@ -14,6 +14,12 @@ const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data.json');
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
+// GET /api/health — verificação rápida de que a API está no ar
+// (para monitoramento e Docker). Não expõe nenhum dado de pessoas.
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', service: 'usersoft-control' });
+});
+
 // ---------- Papéis padrão e módulos ----------
 
 const MODULES = ['visao_geral', 'pessoas', 'papeis', 'acessos'];
