@@ -238,3 +238,10 @@ test('health check responde ok sem expor dados de pessoas', async () => {
   assert.strictEqual(res.status, 200);
   assert.deepStrictEqual(await res.json(), { status: 'ok', service: 'usersoft-control' });
 });
+
+test('eventos aceitam limite de resultados', async () => {
+  const all = await (await fetch(`${BASE}/api/events`)).json();
+  assert.ok(all.length >= 2);
+  const limited = await (await fetch(`${BASE}/api/events?limit=1`)).json();
+  assert.strictEqual(limited.length, 1);
+});

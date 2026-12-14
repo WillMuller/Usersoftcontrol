@@ -457,6 +457,8 @@ app.get('/api/events', (req, res) => {
   let events = data.events;
   if (req.query.type) events = events.filter((e) => e.type === req.query.type);
   if (req.query.personId) events = events.filter((e) => e.personId === Number(req.query.personId));
+  const limit = Number(req.query.limit);
+  if (Number.isInteger(limit) && limit > 0) events = events.slice(0, Math.min(limit, 500));
   res.json(events);
 });
 
