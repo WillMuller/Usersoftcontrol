@@ -1,10 +1,10 @@
 # 👥 UserSoft Control
 
-Sistema de controle de usuários e funcionários para a empresa, em português e com tema azul-marinho escuro e ciano.
-
 ![Node.js](https://img.shields.io/badge/Node.js-339933?style=flat&logo=node.js&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-000000?style=flat&logo=express&logoColor=white)
 ![Testes](https://img.shields.io/badge/testes-13%20passando-brightgreen?style=flat)
+
+Sistema de controle de usuários e funcionários para a empresa, em português e com tema azul-marinho escuro e ciano.
 
 API REST em Node.js + Express, com painel web, dados salvos em arquivo e testes automatizados.
 
@@ -66,8 +66,9 @@ São 13 testes automatizados. Os testes usam o test runner do próprio Node: sob
 
 ## Tecnologias
 
-Node.js, Express, HTML, CSS e JavaScript. Sem banco de dados externo: os dados ficam em `data.json`.
+Node.js, Express e JavaScript puro no painel, sem build. Sem banco de dados externo.
 
 ---
 
 Willian Muller — [@WillMuller](https://github.com/WillMuller)
+
