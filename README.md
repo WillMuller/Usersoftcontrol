@@ -2,7 +2,7 @@
 
 ![Node.js](https://img.shields.io/badge/Node.js-339933?style=flat&logo=node.js&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-000000?style=flat&logo=express&logoColor=white)
-![Testes](https://img.shields.io/badge/testes-13%20passando-brightgreen?style=flat)
+![Testes](https://img.shields.io/badge/testes-14%20passando-brightgreen?style=flat)
 
 Sistema de controle de usuários e funcionários para a empresa, em português e com tema azul-marinho escuro e ciano.
 
@@ -44,7 +44,7 @@ Os dados ficam salvos em `data.json` (criado na primeira vez que o servidor roda
 npm test
 ```
 
-São 13 testes automatizados. Os testes usam o test runner do próprio Node: sobem o servidor numa porta de teste, com um arquivo de dados temporário, e apagam tudo no final.
+São 14 testes automatizados. Os testes usam o test runner do próprio Node: sobem o servidor numa porta de teste, com um arquivo de dados temporário, e apagam tudo no final.
 
 ## API
 
