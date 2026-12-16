@@ -245,3 +245,14 @@ test('eventos aceitam limite de resultados', async () => {
   const limited = await (await fetch(`${BASE}/api/events?limit=1`)).json();
   assert.strictEqual(limited.length, 1);
 });
+
+test('filtros de pessoas inválidos retornam 400', async () => {
+  const badStatus = await fetch(`${BASE}/api/people?accessStatus=desconhecido`);
+  assert.strictEqual(badStatus.status, 400);
+
+  const badRole = await fetch(`${BASE}/api/people?roleId=abc`);
+  assert.strictEqual(badRole.status, 400);
+
+  const ok = await fetch(`${BASE}/api/people?accessStatus=liberado&roleId=1`);
+  assert.strictEqual(ok.status, 200);
+});

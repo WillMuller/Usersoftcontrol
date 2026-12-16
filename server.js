@@ -288,6 +288,12 @@ app.get('/api/people', (req, res) => {
   const data = loadDataWithExpirations();
   let people = data.people.map((p) => withRoleName(data, p));
   const { search, roleId, accessStatus, department } = req.query;
+  if (accessStatus && !ACCESS_STATUSES.includes(accessStatus)) {
+    return res.status(400).json({ error: 'Status de acesso inválido. Use liberado, suspenso ou removido.' });
+  }
+  if (roleId && !Number.isInteger(Number(roleId))) {
+    return res.status(400).json({ error: 'O papel precisa ser um número inteiro.' });
+  }
   if (search) {
     const term = String(search).toLowerCase();
     people = people.filter(
